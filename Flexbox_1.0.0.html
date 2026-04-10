@@ -1,0 +1,1582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flexbox.dev</title>
+    
+    <link rel="icon" href=".Flexbox.png" type="image/png">
+
+   <style>
+       /* CSS Reset & Variables (VS Code Dark+ Theme) */
+       :root {
+           --bg-activity-bar: #333333;
+           --bg-sidebar: #252526;
+           --bg-editor: #1e1e1e;
+           --bg-tabs: #2d2d2d;
+           --bg-tab-active: #1e1e1e;
+           --bg-panel: #1e1e1e;
+           --bg-status-bar: #007acc;
+           --border-color: #444444;
+           --text-main: #cccccc;
+           --text-muted: #858585;
+           --text-active: #ffffff;
+           --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+           --font-mono: Consolas, "Courier New", monospace;
+       }
+
+       * { box-sizing: border-box; margin: 0; padding: 0; }
+
+       body {
+           font-family: var(--font-main);
+           color: var(--text-main);
+           height: 100vh;
+           display: flex;
+           flex-direction: column;
+           overflow: hidden;
+           background-color: var(--bg-editor);
+       }
+
+       /* Main Layout */
+       .workspace {
+           display: flex;
+           flex: 1;
+           height: calc(100vh - 22px);
+       }
+
+       /* Activity Bar */
+       .activity-bar {
+           width: 48px;
+           background-color: var(--bg-activity-bar);
+           display: flex;
+           flex-direction: column;
+           align-items: center;
+           padding-top: 15px;
+           padding-bottom: 15px;
+           gap: 20px;
+       }
+      
+       .activity-bar .spacer { flex: 1; }
+
+       .activity-bar .icon {
+           color: var(--text-muted);
+           cursor: pointer;
+           display: flex;
+           align-items: center;
+           justify-content: center;
+           transition: color 0.2s;
+       }
+       .activity-bar .icon svg {
+           width: 24px;
+           height: 24px;
+       }
+       .activity-bar .icon.active, .activity-bar .icon:hover {
+           color: var(--text-active);
+       }
+
+       /* Sidebar (Explorer) */
+       .sidebar {
+           width: 250px;
+           background-color: var(--bg-sidebar);
+           display: flex;
+           flex-direction: column;
+           border-right: 1px solid var(--border-color);
+       }
+       .sidebar-header {
+           padding: 10px 20px;
+           font-size: 11px;
+           text-transform: uppercase;
+           letter-spacing: 1px;
+           color: var(--text-muted);
+       }
+       .file-list { list-style: none; overflow-y: auto; flex: 1; }
+       .file-list li {
+           padding: 4px 20px;
+           cursor: pointer;
+           font-size: 13px;
+           display: flex;
+           align-items: center;
+       }
+       .file-list li::before {
+           content: "📄";
+           margin-right: 8px;
+           font-size: 12px;
+       }
+       .file-list li.is-dir::before {
+           content: "📁";
+       }
+       .file-list li.back-btn::before {
+           content: "↩️";
+       }
+       .file-list li:hover { background-color: #2a2d2e; }
+       .file-list li.active { background-color: #37373d; color: var(--text-active); }
+
+       /* Main Editor Area */
+       .main-area {
+           flex: 1;
+           display: flex;
+           flex-direction: column;
+           min-width: 0;
+       }
+
+       /* Tabs */
+       .tabs {
+           height: 35px;
+           background-color: var(--bg-tabs);
+           display: flex;
+           overflow-x: auto;
+       }
+       .tabs::-webkit-scrollbar { height: 3px; }
+       .tabs::-webkit-scrollbar-thumb { background: #555; }
+       
+       .tab {
+           padding: 0 15px;
+           height: 100%;
+           display: flex;
+           align-items: center;
+           background-color: var(--bg-tabs);
+           color: var(--text-muted);
+           cursor: pointer;
+           border-right: 1px solid var(--border-color);
+           font-size: 13px;
+           user-select: none;
+       }
+       .tab.active {
+           background-color: var(--bg-tab-active);
+           color: var(--text-active);
+           border-top: 1px solid #007acc;
+       }
+       .tab-close {
+           margin-left: 8px;
+           font-size: 10px;
+           opacity: 0.5;
+           border-radius: 3px;
+           padding: 2px 4px;
+       }
+       .tab-close:hover {
+           opacity: 1;
+           background-color: #444;
+       }
+
+       /* Monaco Container */
+       #editor-container { flex: 1; position: relative; }
+      
+       .editor-placeholder {
+           position: absolute;
+           top: 0; left: 0; width: 100%; height: 100%;
+           background-color: var(--bg-editor);
+           z-index: 10;
+           color: var(--text-muted);
+           text-align: center;
+           display: flex;
+           flex-direction: column;
+           align-items: center;
+           justify-content: center;
+       }
+
+       .editor-placeholder svg {
+           width: 80px;
+           height: 80px;
+           margin-bottom: 20px;
+           opacity: 0.3;
+       }
+
+       .editor-placeholder h2 {
+           margin-bottom: 10px;
+           font-weight: 400;
+       }
+
+       /* Live Preview Pane */
+       #preview-container {
+           display: none;
+           flex: 1;
+           flex-direction: column;
+           background-color: #ffffff;
+           z-index: 20;
+       }
+       .preview-header {
+           background-color: #e0e0e0;
+           padding: 5px 15px;
+           display: flex;
+           justify-content: space-between;
+           align-items: center;
+           color: #333;
+           border-bottom: 1px solid #ccc;
+           font-size: 12px;
+           font-weight: bold;
+       }
+       .preview-header button {
+           background-color: #d9534f;
+           color: white;
+           border: none;
+           padding: 4px 10px;
+           border-radius: 3px;
+           cursor: pointer;
+           font-size: 11px;
+       }
+       .preview-header button:hover { background-color: #c9302c; }
+       #preview-frame {
+           flex: 1;
+           border: none;
+           width: 100%;
+           background-color: #fff;
+       }
+
+       /* Bottom Panel (Terminal) */
+       .panel {
+           height: 250px;
+           background-color: var(--bg-panel);
+           border-top: 1px solid var(--border-color);
+           display: flex;
+           flex-direction: column;
+       }
+       .panel-tabs {
+           display: flex;
+           padding: 5px 20px;
+           border-bottom: 1px solid var(--border-color);
+           font-size: 11px;
+           text-transform: uppercase;
+       }
+       .panel-tab {
+           margin-right: 20px;
+           color: var(--text-active);
+           border-bottom: 1px solid var(--text-active);
+           padding-bottom: 2px;
+       }
+       .terminal {
+           flex: 1;
+           padding: 10px 20px;
+           font-family: var(--font-mono);
+           font-size: 13px;
+           overflow-y: auto;
+           color: #d4d4d4;
+       }
+       .terminal-output div { margin-bottom: 4px; line-height: 1.4; white-space: pre-wrap; word-break: break-all; }
+       .terminal-input-row { display: flex; align-items: center; margin-top: 5px; }
+       .terminal-prompt { color: #00ff00; margin-right: 8px; white-space: nowrap; }
+       #terminal-input {
+           background: transparent;
+           border: none;
+           color: #d4d4d4;
+           font-family: var(--font-mono);
+           font-size: 13px;
+           flex: 1;
+           outline: none;
+       }
+       #terminal-input:disabled { opacity: 0.5; }
+
+       /* Status Bar */
+       .status-bar {
+           height: 22px;
+           background-color: var(--bg-status-bar);
+           color: white;
+           display: flex;
+           justify-content: space-between;
+           align-items: center;
+           padding: 0 10px;
+           font-size: 12px;
+       }
+       .status-section { display: flex; gap: 15px; }
+      
+       /* Terminal Text Colors */
+       .text-error { color: #f48771; }
+       .text-success { color: #89d185; }
+       .text-info { color: #9cdcfe; }
+       .text-ai { color: #c586c0; }
+
+       /* Advanced Settings Modal */
+       .modal-overlay {
+           display: none;
+           position: fixed;
+           top: 0; left: 0; width: 100%; height: 100%;
+           background: rgba(0, 0, 0, 0.6);
+           z-index: 100;
+           align-items: center;
+           justify-content: center;
+       }
+       .modal-content {
+           background-color: var(--bg-sidebar);
+           border-radius: 6px;
+           width: 600px;
+           height: 400px;
+           border: 1px solid var(--border-color);
+           box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+           display: flex;
+           flex-direction: column;
+       }
+       .modal-header {
+           padding: 15px 20px;
+           border-bottom: 1px solid var(--border-color);
+           display: flex;
+           justify-content: space-between;
+           align-items: center;
+       }
+       .modal-header h3 { font-weight: normal; color: var(--text-active); }
+       .modal-close-icon { cursor: pointer; color: var(--text-muted); font-size: 18px; }
+       .modal-close-icon:hover { color: var(--text-active); }
+       
+       .settings-body {
+           display: flex;
+           flex: 1;
+           overflow: hidden;
+       }
+       .settings-sidebar {
+           width: 150px;
+           border-right: 1px solid var(--border-color);
+           background: #202020;
+       }
+       .settings-tab {
+           padding: 10px 15px;
+           color: var(--text-muted);
+           cursor: pointer;
+           font-size: 13px;
+       }
+       .settings-tab.active, .settings-tab:hover {
+           background: var(--bg-editor);
+           color: var(--text-active);
+           border-left: 2px solid #007acc;
+       }
+       .settings-pane {
+           flex: 1;
+           padding: 20px;
+           overflow-y: auto;
+           display: none;
+       }
+       .settings-pane.active { display: block; }
+       
+       .settings-pane label { display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-active); }
+       .settings-pane p { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+       .settings-pane input {
+           width: 100%; padding: 8px; background: var(--bg-editor);
+           border: 1px solid var(--border-color); color: var(--text-main);
+           border-radius: 3px; margin-bottom: 20px; font-family: var(--font-mono);
+       }
+       
+       .version-item {
+           background: var(--bg-editor);
+           border: 1px solid var(--border-color);
+           padding: 10px;
+           border-radius: 4px;
+           margin-bottom: 10px;
+           display: flex;
+           justify-content: space-between;
+           align-items: center;
+       }
+       .version-info strong { display: block; font-size: 13px; color: var(--text-active); }
+       .version-info span { font-size: 11px; color: var(--text-muted); }
+       
+       .modal-btn {
+           background: var(--bg-editor); color: var(--text-main);
+           border: 1px solid var(--border-color); padding: 6px 12px;
+           border-radius: 3px; cursor: pointer; font-size: 12px;
+       }
+       .modal-btn.primary { background: #007acc; color: white; border: none; }
+       .modal-btn.primary:hover { background: #005f9e; }
+       .modal-btn:hover:not(.primary) { background: #333; }
+       .modal-btn.warning { background: #8a2a2a; color: white; border: none; }
+       .modal-btn.warning:hover { background: #a33535; }
+   </style>
+</head>
+<body>
+
+  <div class="modal-overlay" id="settings-modal">
+       <div class="modal-content">
+           <div class="modal-header">
+               <h3>Workspace Settings</h3>
+               <div class="modal-close-icon" onclick="document.getElementById('settings-modal').style.display='none'">✕</div>
+           </div>
+           <div class="settings-body">
+               
+               <div class="settings-sidebar">
+                   <div class="settings-tab active" onclick="switchSettingTab('general')">General</div>
+                   <div class="settings-tab" onclick="switchSettingTab('local-versions')">Versions</div>
+               </div>
+               
+               <div class="settings-pane active" id="pane-general">
+                   <label for="github-token">GitHub Personal Access Token</label>
+                   <p style="font-size:12px;color:var(--text-muted)">Paste your token below.</p>
+                   <input type="password" id="github-token" placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
+                   <button class="modal-btn primary" onclick="saveSettings()">Save Configuration</button>
+               </div>
+
+               <div class="settings-pane" id="pane-local-versions">
+                   <label>Versions<label>
+                    <p>You are in Version 1.0.0</p>
+                   <p style="font-size:12px;color:var(--text-muted)">Here you can upgrade or downgrade to different versions.</p>
+                   
+                   <div id="version-boxes-container" style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
+                       <div style="color: #f48771; font-weight: bold;">Error 1001: failed to fetch</div>
+                   </div>
+               </div>
+
+           </div>
+       </div>
+   </div>
+   
+   <div class="workspace">
+       <div class="activity-bar">
+           <div class="icon active" title="Explorer">
+               <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                   <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
+                   <polyline points="13 2 13 9 20 9"></polyline>
+               </svg>
+           </div>
+           <div class="icon" title="Search">
+               <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                   <circle cx="11" cy="11" r="8"></circle>
+                   <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+               </svg>
+           </div>
+           
+           <div class="spacer"></div>
+           
+           <div class="icon" title="Settings" onclick="openSettings()">
+               <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                   <circle cx="12" cy="12" r="3"></circle>
+                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+               </svg>
+           </div>
+       </div>
+
+       <div class="sidebar">
+           <div class="sidebar-header">Explorer</div>
+           <ul class="file-list" id="file-list"></ul>
+       </div>
+
+       <div class="main-area">
+           <div class="tabs" id="tabs-container"></div>
+
+           <div id="editor-container">
+               <div class="editor-placeholder" id="editor-placeholder">
+                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+                   </svg>
+                   <h2>Nothing is in your workspace</h2>
+                   <p>Type <code>/help</code> in the terminal to see available commands.</p>
+               </div>
+           </div>
+
+           <div id="preview-container">
+               <div class="preview-header">
+                   <span id="preview-title">Preview</span>
+                   <button onclick="closePreview()">Stop / Close Preview</button>
+               </div>
+               <iframe id="preview-frame" sandbox="allow-scripts allow-modals"></iframe>
+           </div>
+
+           <div class="panel">
+               <div class="panel-tabs">
+                   <div class="panel-tab">Terminal</div>
+               </div>
+               <div class="terminal" id="terminal-scroll">
+                   <div class="terminal-output" id="terminal-output">
+                       <div class="text-info">Welcome to the integrated terminal.</div>
+                       <div class="text-info">Type '/help' to see available commands.</div>
+                   </div>
+                   <div class="terminal-input-row">
+                       <span class="terminal-prompt" id="term-prompt-main">user@Flexbox:~/$</span>
+                       <input type="text" id="terminal-input" autocomplete="off" spellcheck="false" autofocus>
+                   </div>
+               </div>
+           </div>
+       </div>
+   </div>
+
+   <div class="status-bar">
+       <div class="status-section">
+           <span id="status-branch">main*</span>
+       </div>
+       <div class="status-section">
+           <span id="status-cursor">Ln 1, Col 1</span>
+           <span>UTF-8</span>
+           <span id="status-lang">Plain Text</span>
+       </div>
+   </div>
+
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.41.0/min/vs/loader.min.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+   <script>
+// --- AUTO-REGISTRATION LOGIC ---
+const THIS_VERSION = "1.0.0"; 
+const storedVersion = localStorage.getItem('flexboxHighestVersion') || "0.0.0";
+
+if (isVersionNewer(storedVersion, THIS_VERSION)) {
+    localStorage.setItem('flexboxHighestVersion', THIS_VERSION);
+    console.log(`Registered ${THIS_VERSION} as the newest active version.`);
+}
+
+function isVersionNewer(oldV, newV) {
+    const oldParts = oldV.split('.').map(Number);
+    const newParts = newV.split('.').map(Number);
+    for (let i = 0; i < Math.max(oldParts.length, newParts.length); i++) {
+        const o = oldParts[i] || 0;
+        const n = newParts[i] || 0;
+        if (n > o) return true;
+        if (n < o) return false;
+    }
+    return false;
+}
+
+// --- 1. State Management ---
+let fileSystem = {};
+let currentFileName = null;
+let editorInstance = null;
+let runningProject = null;
+
+let cwd = "/";
+let cmdHistory = [];
+let historyIndex = -1;
+let openTabs = [];
+
+// Local File System State
+let localDirHandle = null;
+let localHandles = {}; 
+let autoSaveTimers = {}; // For debouncing local hard-drive writes
+
+// Git & Version State
+let gitConfig = {
+    remote: null,
+    branch: 'main',
+    commitMessage: 'Update from Flexbox.dev' 
+};
+let projectVersions = JSON.parse(localStorage.getItem('projectVersions') || '[]');
+
+// UI Elements
+const fileListEl = document.getElementById('file-list');
+const tabsContainer = document.getElementById('tabs-container');
+const editorContainerEl = document.getElementById('editor-container');
+const placeholderEl = document.getElementById('editor-placeholder');
+const previewContainer = document.getElementById('preview-container');
+const previewFrame = document.getElementById('preview-frame');
+const previewTitle = document.getElementById('preview-title');
+const terminalInputEl = document.getElementById('terminal-input');
+const terminalOutput = document.getElementById('terminal-output');
+const terminalScroll = document.getElementById('terminal-scroll');
+
+// --- 2. Settings & Version Management ---
+function openSettings() {
+    document.getElementById('settings-modal').style.display = 'flex';
+    document.getElementById('github-token').value = localStorage.getItem('githubToken') || '';
+    renderVersionsUI();
+}
+
+function closeSettings() {
+    document.getElementById('settings-modal').style.display = 'none';
+    terminalInputEl.focus();
+}
+
+function switchSettingTab(tabName) {
+    document.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.settings-pane').forEach(p => p.classList.remove('active'));
+    event.target.classList.add('active');
+    document.getElementById(`pane-${tabName}`).classList.add('active');
+
+    // Automatically run the scanner when switching to the Versions tab
+    if (tabName === 'local-versions') {
+        renderVersionBoxes();
+    }
+}
+
+function renderVersionBoxes() {
+    const container = document.getElementById('version-boxes-container');
+    if (!container) return;
+
+    const versionsToScan = [
+        { fileName: 'Flexbox_1.0.0.html', label: 'Version 1.0.0' },
+        { fileName: 'flexbox_1.1.0_experimental.html', label: 'Version 1.1.0 Experimental' }
+    ];
+
+    try {
+        if (typeof fileSystem === 'undefined') throw new Error("FileSystem missing");
+        
+        container.innerHTML = ''; 
+
+        versionsToScan.forEach(v => {
+            const box = document.createElement('div');
+            const exists = fileSystem[v.fileName]; 
+            
+            const isCurrentVersion = window.location.href.includes(v.fileName);
+            
+            box.style.padding = '12px 15px';
+            box.style.borderRadius = '4px';
+            box.style.color = '#ffffff';
+            box.style.display = 'flex';
+            box.style.justifyContent = 'space-between';
+            box.style.alignItems = 'center';
+            box.style.fontWeight = 'bold';
+            
+            if (isCurrentVersion) {
+                // CURRENTLY RUNNING VERSION
+                box.style.backgroundColor = '#1b7a1b'; 
+                box.style.cursor = 'default'; 
+                box.innerHTML = `<span>${v.label}</span> <span style="font-size:11px; opacity:0.8;">Currently In Use</span>`;
+
+            } else if (exists) {
+                // FILE FOUND BUT NOT CURRENTLY IN USE
+                box.style.backgroundColor = '#1b7a1b'; 
+                box.style.cursor = 'pointer';
+                box.innerHTML = `<span>${v.label}</span> <span style="font-size:11px; opacity:0.8;">Available - Launch</span>`;
+                
+                box.onclick = () => {
+                    const fileContent = fileSystem[v.fileName].content || "";
+                    const blob = new Blob([fileContent], { type: 'text/html' });
+                    window.open(URL.createObjectURL(blob), '_blank');
+                };
+
+            } else {
+                // FILE MISSING - CLICK TO DOWNLOAD
+                box.style.backgroundColor = '#a12b2b'; 
+                box.style.cursor = 'pointer'; 
+                // We add an ID to the span so we can change the text to "Downloading..." when clicked
+                box.innerHTML = `<span>${v.label}</span> <span id="status-${v.fileName}" style="font-size:11px; opacity:0.8;">Missing - Click to download</span>`;
+                
+                box.onclick = async () => {
+                    const statusSpan = document.getElementById(`status-${v.fileName}`);
+                    statusSpan.innerText = "Downloading...";
+                    
+                    try {
+                        // Construct the raw GitHub URL
+                        const rawUrl = `https://raw.githubusercontent.com/wolfattack199/Flexbox.dev/main/${v.fileName}`;
+                        
+                        // Fetch the file from GitHub
+                        const response = await fetch(rawUrl);
+                        
+                        if (!response.ok) {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+                        
+                        // Extract the HTML text
+                        const htmlContent = await response.text();
+                        
+                        // Save it into your local fileSystem
+                        fileSystem[v.fileName] = { 
+                            content: htmlContent, 
+                            language: 'html' 
+                        };
+                        
+                        // If you have a function that updates your sidebar, call it to show the new file
+                        if (typeof renderSidebar === 'function') {
+                            renderSidebar();
+                        }
+                        
+                        // Re-render the boxes so the one we just downloaded turns green!
+                        renderVersionBoxes();
+                        
+                    } catch (error) {
+                        console.error("Download failed:", error);
+                        statusSpan.innerText = "Download failed - Click to retry";
+                        alert(`Failed to download ${v.fileName}. Ensure the file exists on your GitHub main branch!`);
+                    }
+                };
+            }
+            
+            container.appendChild(box);
+        });
+    } catch (err) {
+        container.innerHTML = '<div style="color: #f48771; font-weight: bold;">Error 1001: failed to fetch</div>';
+    }
+}
+
+function saveSettings() {
+    let token = document.getElementById('github-token').value.trim();
+    if (token) {
+        if (!token.startsWith('ghp_') && !token.startsWith('github_pat_')) {
+            token = `ghp_${token}`;
+        }
+        localStorage.setItem('githubToken', token);
+        printToTerminal("Settings saved locally. Token format verified.", "text-success", 0);
+    } else {
+        localStorage.removeItem('githubToken');
+    }
+}
+
+function saveWorkspaceVersion(label) {
+    try {
+        const cleanFs = {};
+        for (let path in fileSystem) {
+            cleanFs[path] = { content: fileSystem[path].content, isDir: fileSystem[path].isDir, language: fileSystem[path].language };
+        }
+        projectVersions.push({ 
+            id: Date.now(), 
+            label: label, 
+            date: new Date().toLocaleString(),
+            fs: cleanFs 
+        });
+        
+        if (projectVersions.length > 15) projectVersions.shift(); // Keep last 15 versions
+        
+        localStorage.setItem('projectVersions', JSON.stringify(projectVersions));
+    } catch (e) {
+        printToTerminal("Warning: Failed to save version. Local storage limit reached.", "text-error", 0);
+    }
+}
+
+function renderVersionsUI() {
+    const list = document.getElementById('versions-list');
+    list.innerHTML = '';
+    
+    if (projectVersions.length === 0) {
+        list.innerHTML = '<p></p>';
+        return;
+    }
+    
+    [...projectVersions].reverse().forEach((v) => {
+        const item = document.createElement('div');
+        item.className = 'version-item';
+        item.innerHTML = `
+            <div class="version-info">
+                <strong>${v.label}</strong>
+                <span>${v.date}</span>
+            </div>
+            <button class="modal-btn warning" onclick="restoreVersion(${v.id})">Restore</button>
+        `;
+        list.appendChild(item);
+    });
+}
+
+async function restoreVersion(id) {
+    const targetVersion = projectVersions.find(v => v.id === id);
+    if (!targetVersion) return;
+    
+    const confirmRestore = confirm(`Are you sure you want to revert your workspace to: "${targetVersion.label}"?\nWe will save a temporary backup of your current state just in case.`);
+    if (!confirmRestore) return;
+
+    // Safety Save before downgrade (allows upgrading back)
+    saveWorkspaceVersion("Auto-save before restoring " + targetVersion.label);
+
+    fileSystem = {};
+    for (let path in targetVersion.fs) {
+        fileSystem[path] = targetVersion.fs[path];
+        if (localDirHandle && !fileSystem[path].isDir) {
+            await saveLocalFile(path, fileSystem[path].content);
+        }
+    }
+    
+    if (currentFileName && fileSystem[currentFileName] && editorInstance) {
+        editorInstance.setValue(fileSystem[currentFileName].content);
+    }
+    renderSidebar();
+    closeSettings();
+    await printToTerminal(`Workspace successfully changed to version: ${targetVersion.label}`, "text-success");
+}
+
+// --- 3. Helper Functions ---
+function getLanguageFromExtension(filename) {
+   const ext = filename.split('.').pop().toLowerCase();
+   const map = {
+       'js': 'javascript', 'html': 'html', 'css': 'css',
+       'json': 'json', 'md': 'markdown', 'py': 'python'
+   };
+   return map[ext] || 'plaintext';
+}
+
+function resolvePath(p) {
+   if (p.startsWith('/')) return p;
+   const resolved = cwd === '/' ? `/${p}` : `${cwd}/${p}`;
+   return resolved.replace(/\/+/g, '/');
+}
+
+function renderSidebar() {
+   fileListEl.innerHTML = '';
+
+   if (cwd !== '/') {
+       const li = document.createElement('li');
+       li.textContent = '.. (Back)';
+       li.className = 'back-btn';
+       li.onclick = () => {
+           const parts = cwd.split('/').filter(Boolean);
+           parts.pop(); 
+           cwd = parts.length > 0 ? '/' + parts.join('/') : '/';
+           updatePrompt();
+           renderSidebar();
+       };
+       fileListEl.appendChild(li);
+   }
+
+   const paths = Object.keys(fileSystem).sort();
+  
+   paths.forEach(path => {
+       const prefix = cwd === '/' ? '/' : `${cwd}/`;
+       if (path.startsWith(prefix)) {
+           const relativePath = path.slice(prefix.length);
+           if (relativePath && !relativePath.includes('/')) {
+               const li = document.createElement('li');
+               li.textContent = relativePath;
+               if (fileSystem[path].isDir) li.classList.add('is-dir');
+               if (path === currentFileName) li.classList.add('active');
+              
+               li.onclick = () => {
+                   if (fileSystem[path].isDir) {
+                       cwd = path;
+                       updatePrompt();
+                       renderSidebar();
+                   } else {
+                       switchFile(path);
+                   }
+               };
+               fileListEl.appendChild(li);
+           }
+       }
+   });
+}
+
+function updatePrompt() {
+   document.getElementById('term-prompt-main').textContent = `user@Flexbox:~${cwd}$`;
+}
+
+// --- 4. Local File System API Functions ---
+async function mountLocalDirectory() {
+    try {
+        localDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        
+        fileSystem = {};
+        localHandles = {};
+        openTabs = [];
+        currentFileName = null;
+        cwd = '/';
+        
+        await printToTerminal(`Mounting local folder: ${localDirHandle.name}...`, "text-ai");
+        await syncLocalFolder();
+        await printToTerminal("Local folder mounted successfully. Live sync is active.", "text-success");
+        
+    } catch (e) {
+        if (e.name === 'AbortError') {
+            await printToTerminal("Folder selection cancelled.", "text-error");
+        } else {
+            await printToTerminal(`Local File System Error: ${e.message}`, "text-error");
+        }
+    }
+}
+
+async function syncLocalFolder() {
+    if (!localDirHandle) return;
+    
+    const oldFs = { ...fileSystem };
+    fileSystem = {};
+    localHandles = {};
+
+    await traverseDirectory(localDirHandle, '/');
+    
+    if (currentFileName && editorInstance) {
+        if (!fileSystem[currentFileName]) {
+            closeTab(currentFileName);
+        } else if (oldFs[currentFileName] && oldFs[currentFileName].content !== fileSystem[currentFileName].content) {
+            const pos = editorInstance.getPosition();
+            editorInstance.setValue(fileSystem[currentFileName].content);
+            editorInstance.setPosition(pos);
+        }
+    }
+
+    renderSidebar();
+}
+
+async function traverseDirectory(dirHandle, currentPath) {
+    for await (const entry of dirHandle.values()) {
+        const fullPath = currentPath + entry.name;
+        
+        if (entry.name.startsWith('.')) continue;
+
+        if (entry.kind === 'file') {
+            localHandles[fullPath] = entry;
+            try {
+                const file = await entry.getFile();
+                const content = await file.text();
+                fileSystem[fullPath] = { content, language: getLanguageFromExtension(entry.name), isLocal: true };
+            } catch (err) {
+                fileSystem[fullPath] = { content: "// Binary or unreadable file", language: 'plaintext', isLocal: true };
+            }
+        } else if (entry.kind === 'directory') {
+            fileSystem[fullPath] = { isDir: true, isLocal: true };
+            await traverseDirectory(entry, fullPath + '/');
+        }
+    }
+}
+
+async function saveLocalFile(path, content) {
+    if (localHandles[path]) {
+        try {
+            const writable = await localHandles[path].createWritable();
+            await writable.write(content);
+            await writable.close();
+        } catch (e) {
+            console.error(`Failed to save ${path} to local disk:`, e);
+        }
+    }
+}
+
+window.addEventListener('focus', () => {
+    if (localDirHandle) {
+        syncLocalFolder();
+    }
+});
+
+
+// --- 5. Multi-Tab & Editor Logic ---
+function renderTabs() {
+   tabsContainer.innerHTML = '';
+   
+   openTabs.forEach(path => {
+       const tabEl = document.createElement('div');
+       tabEl.className = `tab ${path === currentFileName ? 'active' : ''}`;
+       
+       const nameSpan = document.createElement('span');
+       nameSpan.textContent = path.split('/').pop();
+       nameSpan.onclick = () => switchFile(path);
+       
+       const closeBtn = document.createElement('span');
+       closeBtn.className = 'tab-close';
+       closeBtn.textContent = '✕';
+       closeBtn.onclick = async (e) => {
+           e.stopPropagation(); 
+           await closeTab(path);
+       };
+       
+       tabEl.appendChild(nameSpan);
+       tabEl.appendChild(closeBtn);
+       tabsContainer.appendChild(tabEl);
+   });
+
+   if (openTabs.length === 0) {
+       placeholderEl.style.display = 'flex';
+       currentFileName = null;
+       if (editorInstance) {
+           editorInstance.setValue("");
+           editorInstance.updateOptions({ readOnly: true });
+       }
+   } else {
+       placeholderEl.style.display = 'none';
+   }
+}
+
+async function closeTab(path) {
+   if (path === currentFileName && editorInstance) {
+       const currentContent = editorInstance.getValue();
+       fileSystem[path].content = currentContent;
+       await saveLocalFile(path, currentContent); 
+   }
+   
+   openTabs = openTabs.filter(t => t !== path);
+   
+   if (currentFileName === path) {
+       if (openTabs.length > 0) {
+           switchFile(openTabs[openTabs.length - 1]);
+       } else {
+           currentFileName = null;
+           renderTabs();
+           renderSidebar();
+       }
+   } else {
+       renderTabs();
+   }
+}
+
+async function switchFile(fileName) {
+   if (!fileSystem[fileName] || fileSystem[fileName].isDir) return;
+   
+   if (currentFileName && fileSystem[currentFileName] && editorInstance) {
+       const currentContent = editorInstance.getValue();
+       fileSystem[currentFileName].content = currentContent;
+       await saveLocalFile(currentFileName, currentContent); 
+   }
+   
+   currentFileName = fileName;
+   
+   if (!openTabs.includes(fileName)) {
+       openTabs.push(fileName);
+   }
+
+   renderTabs();
+
+   const fileData = fileSystem[fileName];
+   document.getElementById('status-lang').textContent = fileData.language || 'plaintext';
+
+   if (editorInstance) {
+       editorInstance.setValue(fileData.content || "");
+       monaco.editor.setModelLanguage(editorInstance.getModel(), fileData.language || 'plaintext');
+       editorInstance.updateOptions({ readOnly: false });
+   }
+   renderSidebar();
+}
+
+// Monaco Init
+require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.41.0/min/vs' }});
+require(['vs/editor/editor.main'], function() {
+   editorInstance = monaco.editor.create(document.getElementById('editor-container'), {
+       value: "", language: "plaintext", theme: 'vs-dark', automaticLayout: true, minimap: { enabled: false }, fontSize: 14, readOnly: true
+   });
+   editorInstance.onDidChangeCursorPosition((e) => {
+       document.getElementById('status-cursor').textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
+   });
+   
+   editorInstance.onDidChangeModelContent(() => {
+       if (currentFileName && fileSystem[currentFileName]) {
+           fileSystem[currentFileName].content = editorInstance.getValue();
+           
+           // Real-time Background Sync (Debounced 1.5 seconds)
+           if (localDirHandle) {
+               clearTimeout(autoSaveTimers[currentFileName]);
+               autoSaveTimers[currentFileName] = setTimeout(() => {
+                   saveLocalFile(currentFileName, fileSystem[currentFileName].content);
+               }, 1500); 
+           }
+       }
+   });
+   
+   editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async function() {
+       if (currentFileName && fileSystem[currentFileName]) {
+           await saveLocalFile(currentFileName, editorInstance.getValue());
+           printToTerminal(`Saved ${currentFileName}`, "text-info", 0);
+       }
+   });
+});
+
+// --- 6. Processing & Terminal ---
+async function printToTerminal(text, className = '', speed = 5) {
+   const div = document.createElement('div');
+   if (className) div.classList.add(className);
+   terminalOutput.appendChild(div);
+   
+   if (speed === 0) {
+       div.textContent = text;
+       terminalScroll.scrollTop = terminalScroll.scrollHeight;
+       return;
+   }
+
+   for (let i = 0; i < text.length; i++) {
+       div.textContent += text[i];
+       terminalScroll.scrollTop = terminalScroll.scrollHeight;
+       await new Promise(r => setTimeout(r, speed));
+   }
+}
+
+async function simulateProcessing(ms, message = "Processing") {
+   const processDiv = document.createElement('div');
+   processDiv.classList.add('text-muted');
+   terminalOutput.appendChild(processDiv);
+   let dots = 0;
+   const interval = setInterval(() => {
+       dots = (dots + 1) % 4;
+       processDiv.textContent = message + ".".repeat(dots);
+       terminalScroll.scrollTop = terminalScroll.scrollHeight;
+   }, 200);
+   await new Promise(r => setTimeout(r, ms));
+   clearInterval(interval);
+   processDiv.remove();
+}
+
+window.closePreview = function() {
+   previewContainer.style.display = 'none';
+   editorContainerEl.style.display = 'block';
+   previewFrame.srcdoc = ''; 
+   if (runningProject) {
+       printToTerminal(`Stopped project execution.`, "text-info", 1);
+       runningProject = null;
+   }
+}
+
+// --- 7. GitHub Integration ---
+async function pushToGitHub(repo, branch, token, commitMessage) {
+    const baseUrl = `https://api.github.com/repos/${repo}`;
+    const headers = {
+        'Authorization': `token ${token}`,
+        'Accept': 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json'
+    };
+
+    try {
+        await printToTerminal("Fetching latest commit data...", "text-ai");
+        
+        const refRes = await fetch(`${baseUrl}/git/ref/heads/${branch}`, { headers });
+        if (!refRes.ok) throw new Error(`Could not find branch: ${branch}`);
+        const refData = await refRes.json();
+        const latestCommitSha = refData.object.sha;
+
+        const commitRes = await fetch(`${baseUrl}/git/commits/${latestCommitSha}`, { headers });
+        const commitData = await commitRes.json();
+        const baseTreeSha = commitData.tree.sha;
+
+        await printToTerminal("Uploading workspace files...", "text-ai");
+
+        const treeItems = [];
+        for (const path in fileSystem) {
+            if (!fileSystem[path].isDir) {
+                const gitPath = path.startsWith('/') ? path.slice(1) : path;
+                
+                const blobRes = await fetch(`${baseUrl}/git/blobs`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        content: fileSystem[path].content,
+                        encoding: 'utf-8'
+                    })
+                });
+                const blobData = await blobRes.json();
+                
+                treeItems.push({
+                    path: gitPath,
+                    mode: '100644',
+                    type: 'blob',
+                    sha: blobData.sha
+                });
+            }
+        }
+
+        await printToTerminal("Building new file tree...", "text-ai");
+
+        const treeRes = await fetch(`${baseUrl}/git/trees`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                base_tree: baseTreeSha,
+                tree: treeItems
+            })
+        });
+        const treeData = await treeRes.json();
+        const newTreeSha = treeData.sha;
+
+        await printToTerminal("Creating commit...", "text-ai");
+
+        const newCommitRes = await fetch(`${baseUrl}/git/commits`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                message: commitMessage,
+                tree: newTreeSha,
+                parents: [latestCommitSha]
+            })
+        });
+        const newCommitData = await newCommitRes.json();
+        const newCommitSha = newCommitData.sha;
+
+        const pushRes = await fetch(`${baseUrl}/git/refs/heads/${branch}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({
+                sha: newCommitSha
+            })
+        });
+
+        if (pushRes.ok) {
+            await printToTerminal(`Successfully pushed to ${repo} on branch ${branch}!`, "text-success");
+        } else {
+            throw new Error("Failed to update branch reference.");
+        }
+
+    } catch (error) {
+        await printToTerminal(`Git Push Error: ${error.message}`, "text-error");
+    }
+}
+
+// --- 8. Command Engine ---
+async function executeCommand(rawCommand) {
+   const trimmed = rawCommand.trim();
+   if (!trimmed) return;
+   
+   // --- TOKEN SHORTCUT COMMAND ---
+   if (trimmed.startsWith('?ghu_')) {
+       const token = trimmed.slice(5).trim(); 
+       
+       if (!token) {
+           await printToTerminal("Error: Please provide a token.", "text-error");
+           return;
+       }
+       
+       localStorage.setItem('githubToken', token);
+       await printToTerminal("GitHub Token securely saved to local storage!", "text-success");
+       return;
+   }
+
+   if (trimmed === '/help') {
+       const cmds = [
+           "Navigation: pwd, cd [dir], ls",
+           "/create (path) - Create file",
+           "/dev folder (path) - Create directory",
+           "/dev (path) - Delete item",
+           "?local mount - Open and sync local computer folder",
+           "?local sync - Manually force local folder refresh",
+           "?git [url] - Clone GitHub Repo",
+           "git remote add origin [url] - Link remote repository",
+           "git branch -M [branch] - Set target branch",
+           "git commit -m \"msg\" - Save workspace snapshot",
+           "git push -u origin [branch] - Push workspace to GitHub",
+           "?dev .zip - Download as Zip",
+           "?dev test ai - Auto-run project",
+           "?dev test (path) - Run specific file",
+           "?dev test stop - Stop execution",
+           "clear - Clear terminal",
+           "?ghu_(token) - githud token for git push"
+       ];
+       for (let c of cmds) await printToTerminal(c, "text-info", 1);
+       return;
+   }
+
+   if (trimmed === 'clear') { terminalOutput.innerHTML = ''; return; }
+   if (trimmed === 'pwd') { await printToTerminal(cwd, "text-info"); return; }
+  
+   if (trimmed === 'ls') {
+       const prefix = cwd === '/' ? '/' : `${cwd}/`;
+       const items = new Set();
+       for (const path in fileSystem) {
+           if (path.startsWith(prefix)) {
+               const rel = path.slice(prefix.length).split('/')[0];
+               if (rel) items.add(fileSystem[prefix + rel]?.isDir ? rel + '/' : rel);
+           }
+       }
+       await printToTerminal(items.size ? Array.from(items).join("  ") : "Empty directory");
+       return;
+   }
+
+   if (trimmed === '?local mount') {
+       await mountLocalDirectory();
+       return;
+   }
+
+   if (trimmed === '?local sync') {
+       if (!localDirHandle) {
+           await printToTerminal("No local folder is currently mounted. Use '?local mount' first.", "text-error");
+       } else {
+           await syncLocalFolder();
+           await printToTerminal("Folder synced.", "text-success", 0);
+       }
+       return;
+   }
+
+   const createMatch = trimmed.match(/^\/create\s+\(([^)]+)\)$/i);
+   if (createMatch) {
+       const path = resolvePath(createMatch[1].trim());
+       if (fileSystem[path]) {
+           await printToTerminal(`Error: ${path} already exists.`, "text-error");
+           return;
+       }
+       fileSystem[path] = { content: "", language: getLanguageFromExtension(path) };
+       await printToTerminal(`Created file: ${path}`, "text-success");
+       renderSidebar();
+       return;
+   }
+
+   if (trimmed === '?dev .zip') {
+       await simulateProcessing(500, "Generating zip archive");
+       const zip = new JSZip();
+       let count = 0;
+       
+       for (const path in fileSystem) {
+           if (!fileSystem[path].isDir) {
+               const zipPath = path.startsWith('/') ? path.slice(1) : path;
+               zip.file(zipPath, fileSystem[path].content);
+               count++;
+           }
+       }
+       
+       if (count === 0) {
+           await printToTerminal("Workspace is empty. Nothing to zip.", "text-error");
+           return;
+       }
+       
+       try {
+           const content = await zip.generateAsync({type:"blob"});
+           const url = window.URL.createObjectURL(content);
+           const a = document.createElement('a');
+           a.href = url;
+           a.download = "flexbox-workspace.zip";
+           a.click();
+           window.URL.revokeObjectURL(url);
+           await printToTerminal(`Downloaded ${count} files as flexbox-workspace.zip`, "text-success");
+       } catch (e) {
+           await printToTerminal("Error generating zip file.", "text-error");
+       }
+       return;
+   }
+
+   const cloneMatch = trimmed.match(/^\?git\s+\(([^)]+)\)$/i);
+   if (cloneMatch) {
+       let repo = cloneMatch[1].trim().replace('https://github.com/', '').replace('.git', '');
+       await simulateProcessing(1000, `Connecting to GitHub`);
+       try {
+           const data = await (await fetch(`https://api.github.com/repos/${repo}`)).json();
+           const tree = await (await fetch(`https://api.github.com/repos/${repo}/git/trees/${data.default_branch}?recursive=1`)).json();
+          
+           let files = tree.tree.filter(n => n.type === 'blob');
+           let folders = tree.tree.filter(n => n.type === 'tree');
+          
+           const statusDiv = document.createElement('div');
+           statusDiv.className = 'text-ai';
+           terminalOutput.appendChild(statusDiv);
+
+           let fileCount = 0;
+           for (const item of tree.tree) {
+               const fullPath = resolvePath(item.path);
+               if (item.type === 'tree') {
+                   fileSystem[fullPath] = { isDir: true };
+               } else {
+                   const content = await (await fetch(`https://raw.githubusercontent.com/${repo}/${data.default_branch}/${item.path}`)).text();
+                   fileSystem[fullPath] = { content, language: getLanguageFromExtension(item.path) };
+                   fileCount++;
+               }
+               statusDiv.textContent = `Files and folders being transferred [(${fileCount}/${files.length}) (${folders.length}/${folders.length})]`;
+               terminalScroll.scrollTop = terminalScroll.scrollHeight;
+           }
+           await printToTerminal("Transfer complete.", "text-success");
+           renderSidebar();
+       } catch (e) { await printToTerminal("Git Error: Repository or file access failed.", "text-error"); }
+       return;
+   }
+
+   // --- Git Real-Style Commands ---
+   const remoteMatch = trimmed.match(/^git remote add origin (?:https:\/\/github\.com\/)?([^/]+\/[^.]+?)(?:\.git)?$/i);
+   if (remoteMatch) {
+       gitConfig.remote = remoteMatch[1].trim(); 
+       await printToTerminal(`Added remote origin: ${gitConfig.remote}`, "text-success");
+       return;
+   }
+
+   const branchMatch = trimmed.match(/^git branch -M (.+)$/i);
+   if (branchMatch) {
+       gitConfig.branch = branchMatch[1].trim();
+       await printToTerminal(`Branch set to ${gitConfig.branch}`, "text-success");
+       document.getElementById('status-branch').textContent = `${gitConfig.branch}*`;
+       return;
+   }
+
+// Initialize global git state if it doesn't exist yet
+   window.gitConfig = window.gitConfig || { remote: '', branch: 'main' };
+
+   const parts = rawCommand.trim().split(/\s+/);
+
+   // --- STEP 1: git remote add origin (Link to your repo) ---
+   if (parts[0] === 'git' && parts[1] === 'remote' && parts[2] === 'add' && parts[3] === 'origin') {
+       const repoUrl = parts[4];
+       if (!repoUrl) {
+           await printToTerminal("Error: Please provide a repository link.", "text-error");
+           return;
+       }
+       
+       // Save the repo URL in memory so the terminal remembers it for step 3
+       window.gitConfig.remote = repoUrl;
+       await printToTerminal("Step 1/3 completed", "text-success");
+       return;
+   }
+
+   // --- STEP 2: git branch -M main ---
+   if (parts[0] === 'git' && parts[1] === 'branch' && parts[2] === '-M') {
+       const branchName = parts[3];
+       if (!branchName) {
+           await printToTerminal("Error: Please provide a branch name.", "text-error");
+           return;
+       }
+       
+       // Save the branch name in memory
+       window.gitConfig.branch = branchName;
+       await printToTerminal("Step 2/3 completed", "text-success");
+       return;
+   }
+
+   // --- STEP 3: git push -u origin main ---
+   if (parts[0] === 'git' && parts[1] === 'push' && parts[2] === '-u' && parts[3] === 'origin') {
+       try {
+           const branchName = parts[4] || window.gitConfig.branch || 'main';
+           const repoUrl = window.gitConfig.remote;
+           const token = localStorage.getItem('githubToken');
+
+           if (!token) throw new Error("Token missing. Type ?ghu_YOUR_TOKEN");
+           if (!repoUrl) throw new Error("Missing remote URL. Run Step 1 again.");
+
+           // Accurately extract the owner and repo name (keeps the .dev intact!)
+           let repoPath = repoUrl.split('github.com/')[1];
+           if (!repoPath) throw new Error("Invalid GitHub URL format.");
+           repoPath = repoPath.replace('.git', ''); 
+           const [owner, repo] = repoPath.split('/');
+
+           let pushedFiles = 0;
+           printToOutput(`Preparing to push to ${owner}/${repo}...`, "text-ai");
+
+           for (const fileName in fileSystem) {
+               if (fileSystem[fileName].isDir) continue; 
+
+               const fileData = fileSystem[fileName];
+               const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${fileName}`;
+
+               let sha = null;
+               const getRes = await fetch(apiUrl, { headers: { 'Authorization': `token ${token}` } });
+               if (getRes.ok) {
+                   const getData = await getRes.json();
+                   sha = getData.sha;
+               }
+
+               const base64Content = btoa(unescape(encodeURIComponent(fileData.content || '')));
+               const body = {
+                   message: `Update ${fileName} via Flexbox.dev`,
+                   content: base64Content,
+                   branch: branchName
+               };
+               if (sha) body.sha = sha;
+
+               printToOutput(`Pushing ${fileName}...`, "text-muted");
+
+               const putRes = await fetch(apiUrl, {
+                   method: 'PUT',
+                   headers: { 'Authorization': `token ${token}`, 'Content-Type': 'application/json' },
+                   body: JSON.stringify(body)
+               });
+
+               if (!putRes.ok) {
+                   const errData = await putRes.json();
+                   throw new Error(`Failed on ${fileName}: ${errData.message || "Push rejected by GitHub."}`);
+               }
+               pushedFiles++;
+           }
+
+           if (pushedFiles === 0) throw new Error("No files in workspace to push!");
+
+           printToOutput(`Successfully pushed ${pushedFiles} files!`, "text-success");
+           await printToTerminal("Step completed pushing", "text-success");
+
+       } catch (err) {
+           // Send the detailed error to the Output tab!
+           printToOutput(`GitHub API Error: ${err.message}`, "text-error");
+           // Keep the main terminal showing your specific 404 message
+           await printToTerminal("404: Failed to push", "text-error");
+       }
+       return;
+   }
+
+   if (trimmed === '?dev test stop') {
+       if (runningProject) {
+           closePreview();
+       } else {
+           await printToTerminal("No project currently running.", "text-error");
+       }
+       return;
+   }
+
+   if (trimmed === '?dev test ai') {
+       await simulateProcessing(800, "AI analyzing entry point");
+       const entry = Object.keys(fileSystem).find(f => f.endsWith('index.html') || f.endsWith('main.js') || f.endsWith('.html') || f.endsWith('.js'));
+       if (entry) {
+           executeCommand(`?dev test (${entry})`);
+       } else {
+           await printToTerminal("AI Error: Could not determine entry point.", "text-error");
+       }
+       return;
+   }
+
+   const testMatch = trimmed.match(/^\?dev test\s+\(([^)]+)\)$/i);
+   if (testMatch) {
+       const path = resolvePath(testMatch[1].trim());
+       if (!fileSystem[path]) {
+           await printToTerminal(`Error: File ${path} not found.`, "text-error");
+           return;
+       }
+       
+       if (currentFileName === path && editorInstance) {
+           fileSystem[path].content = editorInstance.getValue();
+           await saveLocalFile(path, fileSystem[path].content);
+       }
+       
+       runningProject = path;
+       await printToTerminal(`Executing ${path}...`, "text-ai");
+      
+       try {
+           if (path.endsWith('.html')) {
+               editorContainerEl.style.display = 'none';
+               previewContainer.style.display = 'flex';
+               previewTitle.textContent = `Preview: ${path}`;
+               
+               const htmlContent = fileSystem[path].content;
+               previewFrame.srcdoc = htmlContent;
+
+           } else {
+               const originalLog = console.log;
+               console.log = (...args) => {
+                   const msg = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+                   printToTerminal(`[LOG] ${msg}`, 'text-info', 0);
+               };
+
+               try {
+                   new Function(fileSystem[path].content)();
+                   await printToTerminal("Execution finished successfully.", "text-success");
+               } catch (e) {
+                   const line = e.stack?.split('\n')[1]?.match(/:(\d+):(\d+)/);
+                   await printToTerminal(`Runtime Error at Line ${line ? line[1] : 'unknown'}: ${e.message}`, "text-error");
+               }
+
+               console.log = originalLog;
+           }
+       } catch (e) {
+           await printToTerminal(`Critical Failure: Project cannot run. Check syntax.`, "text-error");
+       }
+       return;
+   }
+
+   if (trimmed.startsWith('cd ')) {
+       const target = trimmed.slice(3).trim();
+       if (target === '..') {
+           const parts = cwd.split('/').filter(Boolean);
+           parts.pop();
+           cwd = parts.length > 0 ? '/' + parts.join('/') : '/';
+       } else cwd = resolvePath(target);
+       updatePrompt(); renderSidebar(); return;
+   }
+
+   const devMatch = trimmed.match(/^\/dev\s+(?:\()?([^)]+?)(?:\))?$/i);
+   if (devMatch && !trimmed.includes('folder')) {
+       const target = resolvePath(devMatch[1]);
+       if (fileSystem[target]) {
+           delete fileSystem[target];
+           if (openTabs.includes(target)) {
+               closeTab(target); 
+           } else {
+               renderSidebar();
+           }
+           await printToTerminal(`Deleted ${target}`, "text-success");
+       } else {
+           await printToTerminal(`Error: ${target} not found.`, "text-error");
+       }
+       return;
+   }
+
+   const folderMatch = trimmed.match(/^\/dev\s+folder\s+\(([^)]+)\)$/i);
+   if (folderMatch) {
+       fileSystem[resolvePath(folderMatch[1])] = { isDir: true };
+       renderSidebar(); return;
+   }
+
+   await printToTerminal("Command unknown. Type /help", "text-error");
+}
+
+// --- 9. Event Listeners ---
+terminalInputEl.addEventListener('keydown', async (e) => {
+   if (e.key === 'Enter') {
+       const val = terminalInputEl.value;
+       if (!val) return;
+       cmdHistory.push(val); 
+       historyIndex = cmdHistory.length;
+       
+       const echo = document.createElement('div');
+       echo.innerHTML = `<span class="terminal-prompt">${document.getElementById('term-prompt-main').textContent}</span> ${val}`;
+       terminalOutput.appendChild(echo);
+       
+       terminalInputEl.value = ''; 
+       terminalInputEl.disabled = true;
+       await executeCommand(val);
+       terminalInputEl.disabled = false; 
+       terminalInputEl.focus();
+       terminalScroll.scrollTop = terminalScroll.scrollHeight;
+   } else if (e.key === 'ArrowUp') {
+       if (historyIndex > 0) {
+           historyIndex--;
+           terminalInputEl.value = cmdHistory[historyIndex];
+       }
+   } else if (e.key === 'ArrowDown') {
+       if (historyIndex < cmdHistory.length - 1) {
+           historyIndex++;
+           terminalInputEl.value = cmdHistory[historyIndex];
+       } else {
+           historyIndex = cmdHistory.length;
+           terminalInputEl.value = '';
+       }
+   }
+});
+   </script>
+</body>
+</html>
